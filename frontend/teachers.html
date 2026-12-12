@@ -1,0 +1,119 @@
+<!-- 老师管理页：提供教师信息搜索、排序、分页、新增、编辑和删除功能 -->
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="老师信息管理">
+    <title>老师管理 - 学生成绩管理系统</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="css/style.css" rel="stylesheet">
+</head>
+<body data-page="teachers">
+    <div id="appSidebar"></div>
+    <main class="app-main container-fluid px-3 px-lg-4 py-4">
+        <header class="page-header">
+            <div>
+                <h1 class="page-title">老师数据统计</h1>
+                <p class="page-subtitle">维护老师编号、任教学科与联系方式，点击表头可切换排序</p>
+            </div>
+        </header>
+
+        <section class="content-card p-3 p-lg-4" aria-label="老师信息列表">
+            <div class="toolbar mb-3">
+                <form class="search-form" id="teacherSearchForm" role="search">
+                    <label for="teacherKeyword" class="visually-hidden">搜索老师</label>
+                    <input type="search" class="form-control search-input" id="teacherKeyword" placeholder="搜索教师编号或姓名" maxlength="100">
+                    <button type="submit" class="btn btn-primary text-nowrap">搜索</button>
+                </form>
+                <button type="button" class="btn btn-outline-secondary" id="resetTeacherSearch">重置</button>
+                <button type="button" class="btn btn-outline-primary" id="refreshTeachers">刷新</button>
+                <button type="button" class="btn btn-success" id="addTeacher">新增老师</button>
+            </div>
+
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                <span class="text-secondary small" id="teacherSelectedInfo">已选择 0 项</span>
+                <button type="button" class="btn btn-outline-danger btn-sm" id="batchDeleteTeachers" disabled>批量删除</button>
+            </div>
+
+            <div class="table-responsive">
+                <table class="table data-table teacher-table align-middle" id="teacherTable">
+                    <thead id="teacherTableHead">
+                        <tr>
+                            <th scope="col" class="text-center"><input class="form-check-input" type="checkbox" id="selectAllTeachers" aria-label="选择当前页全部老师"></th>
+                            <th scope="col" data-sort="id"><button type="button" class="sort-button" data-sort-field="id">ID<span class="sort-indicator" aria-hidden="true">↕</span></button></th>
+                            <th scope="col" data-sort="teacher_no"><button type="button" class="sort-button" data-sort-field="teacher_no">教师编号<span class="sort-indicator" aria-hidden="true">↕</span></button></th>
+                            <th scope="col" data-sort="name"><button type="button" class="sort-button" data-sort-field="name">姓名<span class="sort-indicator" aria-hidden="true">↕</span></button></th>
+                            <th scope="col" data-sort="subject"><button type="button" class="sort-button" data-sort-field="subject">科目<span class="sort-indicator" aria-hidden="true">↕</span></button></th>
+                            <th scope="col" data-sort="phone"><button type="button" class="sort-button" data-sort-field="phone">联系电话<span class="sort-indicator" aria-hidden="true">↕</span></button></th>
+                            <th scope="col" data-sort="created_at"><button type="button" class="sort-button" data-sort-field="created_at">创建时间<span class="sort-indicator" aria-hidden="true">↕</span></button></th>
+                            <th scope="col">操作</th>
+                        </tr>
+                    </thead>
+                    <tbody id="teacherTableBody">
+                        <tr><td colspan="8" class="empty-cell">正在加载老师数据...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="table-footer">
+                <div class="pagination-summary" id="teacherPaginationInfo">共 0 条记录</div>
+                <div class="table-footer-right">
+                    <nav aria-label="老师列表分页">
+                        <ul class="pagination pagination-sm" id="teacherPagination"></ul>
+                    </nav>
+                    <label for="teacherPageSize" class="visually-hidden">每页条数</label>
+                    <select class="form-select form-select-sm page-size-select" id="teacherPageSize" aria-label="每页条数">
+                        <option value="5">5 条/页</option>
+                        <option value="10" selected>10 条/页</option>
+                        <option value="20">20 条/页</option>
+                        <option value="50">50 条/页</option>
+                    </select>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <div class="modal fade" id="teacherModal" tabindex="-1" aria-labelledby="teacherModalTitle" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <form class="modal-content" id="teacherForm" novalidate>
+                <div class="modal-header">
+                    <h2 class="modal-title fs-5" id="teacherModalTitle">新增老师</h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label for="teacherNo" class="form-label">教师编号 <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control" id="teacherNo" name="teacher_no" maxlength="20" required>
+                        <div class="invalid-feedback">请输入教师编号</div>
+                    </div>
+                    <div class="mb-3">
+                        <label for="teacherName" class="form-label">姓名 <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control" id="teacherName" name="name" maxlength="50" required>
+                        <div class="invalid-feedback">请输入姓名</div>
+                    </div>
+                    <div class="mb-3">
+                        <label for="teacherSubject" class="form-label">任教学科</label>
+                        <input type="text" class="form-control" id="teacherSubject" name="subject" maxlength="50">
+                    </div>
+                    <div>
+                        <label for="teacherPhone" class="form-label">联系电话</label>
+                        <input type="tel" class="form-control" id="teacherPhone" name="phone" maxlength="20">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">取消</button>
+                    <button type="submit" class="btn btn-primary" id="saveTeacher">保存</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/axios@1.7.9/dist/axios.min.js"></script>
+    <script src="js/utils.js"></script>
+    <script src="js/api.js"></script>
+    <script src="js/auth.js"></script>
+    <script src="js/teachers.js"></script>
+</body>
+</html>

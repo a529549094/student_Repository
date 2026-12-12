@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.env
+.DS_Store
+logs/
+.trae-html-share-packages/
+*.log
+__pycache__/
+*.py[cod]
+*$py.class
+venv/
+.venv/
+env/

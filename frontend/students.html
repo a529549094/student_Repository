@@ -1,0 +1,130 @@
+<!-- 学生管理页：提供学生成绩搜索、排序、分页、新增、编辑和删除功能 -->
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="学生成绩管理">
+    <title>学生管理 - 学生成绩管理系统</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="css/style.css" rel="stylesheet">
+</head>
+<body data-page="students">
+    <div id="appSidebar"></div>
+    <main class="app-main container-fluid px-3 px-lg-4 py-4">
+        <header class="page-header">
+            <div>
+                <h1 class="page-title">学生数据统计</h1>
+                <p class="page-subtitle">维护学生信息与各科成绩，点击表头可切换排序</p>
+            </div>
+        </header>
+
+        <section class="content-card p-3 p-lg-4" aria-label="学生成绩列表">
+            <div class="toolbar mb-3">
+                <form class="search-form" id="studentSearchForm" role="search">
+                    <label for="studentKeyword" class="visually-hidden">搜索学生</label>
+                    <input type="search" class="form-control search-input" id="studentKeyword" placeholder="搜索学号或姓名" maxlength="100">
+                    <button type="submit" class="btn btn-primary text-nowrap">搜索</button>
+                </form>
+                <button type="button" class="btn btn-outline-secondary" id="resetStudentSearch">重置</button>
+                <button type="button" class="btn btn-outline-primary" id="refreshStudents">刷新</button>
+                <button type="button" class="btn btn-success" id="addStudent">新增学生</button>
+            </div>
+
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                <span class="text-secondary small" id="studentSelectedInfo">已选择 0 项</span>
+                <button type="button" class="btn btn-outline-danger btn-sm" id="batchDeleteStudents" disabled>批量删除</button>
+            </div>
+
+            <div class="table-responsive">
+                <table class="table data-table student-table align-middle" id="studentTable">
+                    <thead id="studentTableHead">
+                        <tr>
+                            <th scope="col" class="text-center"><input class="form-check-input" type="checkbox" id="selectAllStudents" aria-label="选择当前页全部学生"></th>
+                            <th scope="col" data-sort="id"><button type="button" class="sort-button" data-sort-field="id">ID<span class="sort-indicator" aria-hidden="true">↕</span></button></th>
+                            <th scope="col" data-sort="student_no"><button type="button" class="sort-button" data-sort-field="student_no">学号<span class="sort-indicator" aria-hidden="true">↕</span></button></th>
+                            <th scope="col" data-sort="name"><button type="button" class="sort-button" data-sort-field="name">姓名<span class="sort-indicator" aria-hidden="true">↕</span></button></th>
+                            <th scope="col" data-sort="math"><button type="button" class="sort-button" data-sort-field="math">数学<span class="sort-indicator" aria-hidden="true">↕</span></button></th>
+                            <th scope="col" data-sort="english"><button type="button" class="sort-button" data-sort-field="english">英语<span class="sort-indicator" aria-hidden="true">↕</span></button></th>
+                            <th scope="col" data-sort="chinese"><button type="button" class="sort-button" data-sort-field="chinese">语文<span class="sort-indicator" aria-hidden="true">↕</span></button></th>
+                            <th scope="col" data-sort="total_score"><button type="button" class="sort-button" data-sort-field="total_score">总分<span class="sort-indicator" aria-hidden="true">↕</span></button></th>
+                            <th scope="col" data-sort="created_at"><button type="button" class="sort-button" data-sort-field="created_at">创建时间<span class="sort-indicator" aria-hidden="true">↕</span></button></th>
+                            <th scope="col">操作</th>
+                        </tr>
+                    </thead>
+                    <tbody id="studentTableBody">
+                        <tr><td colspan="10" class="empty-cell">正在加载学生数据...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="table-footer">
+                <div class="pagination-summary" id="studentPaginationInfo">共 0 条记录</div>
+                <div class="table-footer-right">
+                    <nav aria-label="学生列表分页">
+                        <ul class="pagination pagination-sm" id="studentPagination"></ul>
+                    </nav>
+                    <label for="studentPageSize" class="visually-hidden">每页条数</label>
+                    <select class="form-select form-select-sm page-size-select" id="studentPageSize" aria-label="每页条数">
+                        <option value="5">5 条/页</option>
+                        <option value="10" selected>10 条/页</option>
+                        <option value="20">20 条/页</option>
+                        <option value="50">50 条/页</option>
+                    </select>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <div class="modal fade" id="studentModal" tabindex="-1" aria-labelledby="studentModalTitle" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-lg">
+            <form class="modal-content" id="studentForm" novalidate>
+                <div class="modal-header">
+                    <h2 class="modal-title fs-5" id="studentModalTitle">新增学生</h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label for="studentNo" class="form-label">学号 <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control" id="studentNo" name="student_no" maxlength="20" required>
+                            <div class="invalid-feedback">请输入学号</div>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="studentName" class="form-label">姓名 <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control" id="studentName" name="name" maxlength="50" required>
+                            <div class="invalid-feedback">请输入姓名</div>
+                        </div>
+                        <div class="col-md-4">
+                            <label for="mathScore" class="form-label">数学成绩 <span class="text-danger">*</span></label>
+                            <input type="number" class="form-control" id="mathScore" name="math" min="0" max="100" step="0.01" required>
+                            <div class="invalid-feedback">请输入 0 至 100 之间的成绩</div>
+                        </div>
+                        <div class="col-md-4">
+                            <label for="englishScore" class="form-label">英语成绩 <span class="text-danger">*</span></label>
+                            <input type="number" class="form-control" id="englishScore" name="english" min="0" max="100" step="0.01" required>
+                            <div class="invalid-feedback">请输入 0 至 100 之间的成绩</div>
+                        </div>
+                        <div class="col-md-4">
+                            <label for="chineseScore" class="form-label">语文成绩 <span class="text-danger">*</span></label>
+                            <input type="number" class="form-control" id="chineseScore" name="chinese" min="0" max="100" step="0.01" required>
+                            <div class="invalid-feedback">请输入 0 至 100 之间的成绩</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">取消</button>
+                    <button type="submit" class="btn btn-primary" id="saveStudent">保存</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/axios@1.7.9/dist/axios.min.js"></script>
+    <script src="js/utils.js"></script>
+    <script src="js/api.js"></script>
+    <script src="js/auth.js"></script>
+    <script src="js/students.js"></script>
+</body>
+</html>

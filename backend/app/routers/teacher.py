@@ -1,12 +1,18 @@
 # 教师分页、CRUD 与批量删除接口。
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, File, Query, Response, UploadFile
 from sqlalchemy.orm import Session
 
 from app.core.response import APIJSONResponse, success_response
 from app.database import get_db
 from app.schemas.common import BatchDeleteRequest
 from app.schemas.teacher import TeacherCreate, TeacherResponse, TeacherUpdate
-from app.services.teacher import TeacherService
+from app.services.data_transfer import (
+    create_export_response,
+    create_template_response,
+    parse_import_upload,
+    validate_export_format,
+)
+from app.services.teacher import TEACHER_IMPORT_FIELDS, TeacherService
 
 
 router = APIRouter(prefix="/teachers", tags=["教师管理"])
@@ -37,6 +43,49 @@ def list_teachers(
             "page": page,
             "page_size": page_size,
         }
+    )
+
+
+@router.get("/import/template")
+def download_teacher_import_template() -> Response:
+    return create_template_response("老师", TEACHER_IMPORT_FIELDS)
+
+
+@router.post("/import")
+async def import_teachers(
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+) -> APIJSONResponse:
+    rows = await parse_import_upload(file, TEACHER_IMPORT_FIELDS)
+    return success_response(TeacherService(db).import_teachers(rows))
+
+
+@router.get("/export")
+def export_teachers(
+    file_format: str = Query("xlsx", alias="format"),
+    keyword: str = Query(""),
+    sort_field: str = Query("id"),
+    order: str = Query("desc"),
+    db: Session = Depends(get_db),
+) -> Response:
+    validate_export_format(file_format)
+    items = TeacherService(db).get_export_teachers(keyword, sort_field, order)
+    rows = [
+        [
+            item.id,
+            item.teacher_no,
+            item.name,
+            item.subject,
+            item.phone,
+            item.created_at,
+        ]
+        for item in items
+    ]
+    return create_export_response(
+        "老师列表",
+        ["ID", "教师编号", "姓名", "科目", "联系电话", "创建时间"],
+        rows,
+        file_format,
     )
 
 

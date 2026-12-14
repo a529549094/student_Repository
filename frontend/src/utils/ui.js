@@ -41,22 +41,26 @@ export function toast(message, type = 'info') {
   }
 
   const toastElement = document.createElement('div')
-  toastElement.className = `toast align-items-center text-bg-${toastType} border-0`
+  toastElement.className = `toast app-toast app-toast-${toastType} fade`
   toastElement.setAttribute('role', 'alert')
   toastElement.setAttribute('aria-live', 'assertive')
   toastElement.setAttribute('aria-atomic', 'true')
 
   const wrapper = document.createElement('div')
-  wrapper.className = 'd-flex'
+  wrapper.className = 'd-flex align-items-center'
+  const icon = document.createElement('span')
+  icon.className = 'toast-icon'
+  icon.setAttribute('aria-hidden', 'true')
+  icon.textContent = { success: '✓', danger: '!', warning: '!', info: 'i' }[toastType]
   const body = document.createElement('div')
   body.className = 'toast-body'
   body.textContent = String(message || '操作完成')
   const closeButton = document.createElement('button')
   closeButton.type = 'button'
-  closeButton.className = 'btn-close btn-close-white me-2 m-auto'
+  closeButton.className = 'btn-close flex-shrink-0'
   closeButton.setAttribute('data-bs-dismiss', 'toast')
   closeButton.setAttribute('aria-label', '关闭')
-  wrapper.append(body, closeButton)
+  wrapper.append(icon, body, closeButton)
   toastElement.appendChild(wrapper)
   container.appendChild(toastElement)
 
@@ -80,7 +84,7 @@ function escapeHtml(value) {
 export function confirmAction(message, options = {}) {
   return new Promise((resolve) => {
     const modalElement = document.createElement('div')
-    modalElement.className = 'modal fade'
+    modalElement.className = 'modal fade confirm-modal'
     modalElement.tabIndex = -1
     modalElement.setAttribute('aria-labelledby', 'globalConfirmTitle')
     modalElement.setAttribute('aria-hidden', 'true')
@@ -91,7 +95,12 @@ export function confirmAction(message, options = {}) {
             <h5 class="modal-title" id="globalConfirmTitle">${escapeHtml(options.title || '操作确认')}</h5>
             <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
           </div>
-          <div class="modal-body">${escapeHtml(message || '确定执行此操作吗？')}</div>
+          <div class="modal-body">
+            <div class="confirm-body-content">
+              <span class="confirm-warning-icon" aria-hidden="true">!</span>
+              <p class="confirm-message">${escapeHtml(message || '确定执行此操作吗？')}</p>
+            </div>
+          </div>
           <div class="modal-footer">
             <button type="button" class="btn btn-light" data-bs-dismiss="modal">${escapeHtml(options.cancelText || '取消')}</button>
             <button type="button" class="btn ${escapeHtml(options.confirmClass || 'btn-danger')}" data-confirm="true">${escapeHtml(options.confirmText || '确认删除')}</button>

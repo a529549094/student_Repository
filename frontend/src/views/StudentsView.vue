@@ -1,6 +1,9 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { Modal } from 'bootstrap'
+import DataTransferActions from '../components/DataTransferActions.vue'
+import PageHeader from '../components/PageHeader.vue'
+import SearchToolbar from '../components/SearchToolbar.vue'
 import Api from '../services/api'
 import { confirmAction, formatDate, resetFormValidation, toast, validateForm } from '../utils/ui'
 
@@ -32,6 +35,7 @@ const state = reactive({
 })
 const form = reactive({ student_no: '', name: '', math: '', english: '', chinese: '' })
 const searchKeyword = ref('')
+const isBatchMode = ref(false)
 const modalTitle = ref('新增学生')
 const modalElement = ref(null)
 const formElement = ref(null)
@@ -81,7 +85,13 @@ function sortIndicator(field) {
   return state.order === 'asc' ? '↑' : '↓'
 }
 
+function exitBatchMode() {
+  isBatchMode.value = false
+  state.selected.clear()
+}
+
 async function loadStudents() {
+  exitBatchMode()
   if (state.loading) {
     return
   }
@@ -182,6 +192,12 @@ function toggleSelectAll(checked) {
   })
 }
 
+function handleImported() {
+  state.page = 1
+  state.selected.clear()
+  loadStudents()
+}
+
 function resetStudentForm() {
   Object.assign(form, { student_no: '', name: '', math: '', english: '', chinese: '' })
   resetFormValidation(formElement.value)
@@ -251,10 +267,13 @@ function validateStudentForm() {
   }
 }
 
-function clearCustomValidity(event) {
-  if (typeof event.target.setCustomValidity === 'function') {
-    event.target.setCustomValidity('')
+function validateInput(event) {
+  const input = event.target
+  if (typeof input.setCustomValidity !== 'function') {
+    return
   }
+  const isBlank = input.required && !String(input.value).trim()
+  input.setCustomValidity(isBlank ? '此字段不能为空或仅包含空格' : '')
 }
 
 async function submitStudentForm() {
@@ -322,18 +341,28 @@ async function deleteStudent(id) {
   }
 }
 
+function handleBatchDeleteClick() {
+  if (!isBatchMode.value) {
+    state.selected.clear()
+    isBatchMode.value = true
+    return
+  }
+  batchDeleteStudents()
+}
+
 async function batchDeleteStudents() {
-  if (state.deleting || state.selected.size === 0) {
+  if (!isBatchMode.value || state.deleting || state.selected.size === 0) {
     return
   }
   const ids = Array.from(state.selected)
   state.deleting = true
   try {
-    const confirmed = await confirmAction(`确定删除选中的 ${ids.length} 名学生吗？此操作不可恢复。`, {
+    const confirmed = await confirmAction(`已选择 ${ids.length} 项，确定要删除选中的学生吗？此操作不可恢复。`, {
       title: '批量删除学生',
       confirmText: '确认删除'
     })
     if (!confirmed) {
+      exitBatchMode()
       return
     }
     await Api.delete('/students/batch', { data: { ids } })
@@ -358,36 +387,47 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <main class="app-main container-fluid px-3 px-lg-4 py-4">
-    <header class="page-header">
-      <div>
-        <h1 class="page-title">学生数据统计</h1>
-        <p class="page-subtitle">维护学生信息与各科成绩，点击表头可切换排序</p>
-      </div>
-    </header>
+  <main class="app-main data-page">
+    <PageHeader
+      class="data-header"
+      title="学生数据统计"
+    />
 
-    <section class="content-card p-3 p-lg-4" aria-label="学生成绩列表">
-      <div class="toolbar mb-3">
-        <form class="search-form" id="studentSearchForm" role="search" @submit.prevent="searchStudents">
-          <label for="studentKeyword" class="visually-hidden">搜索学生</label>
-          <input v-model="searchKeyword" type="search" class="form-control search-input" id="studentKeyword" placeholder="搜索学号或姓名" maxlength="100">
-          <button type="submit" class="btn btn-primary text-nowrap">搜索</button>
-        </form>
-        <button type="button" class="btn btn-outline-secondary" id="resetStudentSearch" @click="resetSearch">重置</button>
-        <button type="button" class="btn btn-outline-primary" id="refreshStudents" @click="loadStudents">刷新</button>
-        <button type="button" class="btn btn-success" id="addStudent" @click="openCreateModal">新增学生</button>
-      </div>
-
-      <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-        <span class="text-secondary small" id="studentSelectedInfo">已选择 {{ state.selected.size }} 项</span>
-        <button type="button" class="btn btn-outline-danger btn-sm" id="batchDeleteStudents" :disabled="state.selected.size === 0" @click="batchDeleteStudents">批量删除</button>
-      </div>
+    <section class="content-card data-card" aria-label="学生成绩列表">
+      <SearchToolbar
+        class="data-toolbar"
+        v-model="searchKeyword"
+        id-prefix="student"
+        entity-name="学生"
+        placeholder="搜索学号或姓名"
+        @search="searchStudents"
+        @reset="resetSearch"
+        @refresh="loadStudents"
+      >
+        <button type="button" class="btn btn-primary btn-sm primary-action px-4 py-2" id="addStudent" @click="openCreateModal">新增学生</button>
+        <DataTransferActions
+          resource="students"
+          label="学生"
+          :filters="{ keyword: state.keyword, sort_field: state.sortField, order: state.order }"
+          @imported="handleImported"
+        />
+        <button
+          type="button"
+          class="btn btn-light btn-sm batch-delete-button"
+          :class="{ 'text-danger': isBatchMode && state.selected.size > 0 }"
+          id="batchDeleteStudents"
+          :disabled="state.deleting || (isBatchMode && state.selected.size === 0)"
+          :title="isBatchMode ? '删除选中的学生' : '进入批量选择模式'"
+          @click="handleBatchDeleteClick"
+        >{{ isBatchMode && state.selected.size > 0 ? '批量删除' : '批量操作' }}</button>
+        <button v-if="isBatchMode" type="button" class="btn btn-light text-secondary btn-sm" :disabled="state.deleting" @click="exitBatchMode">取消</button>
+      </SearchToolbar>
 
       <div class="table-responsive">
-        <table class="table data-table student-table align-middle" id="studentTable">
+        <table class="table data-table student-table align-middle" :class="{ 'batch-mode': isBatchMode }" id="studentTable">
           <thead id="studentTableHead">
             <tr>
-              <th scope="col" class="text-center">
+              <th v-if="isBatchMode" scope="col" class="text-center">
                 <input
                   class="form-check-input"
                   type="checkbox"
@@ -414,17 +454,17 @@ onBeforeUnmount(() => {
           </thead>
           <tbody id="studentTableBody">
             <tr v-if="state.loadError">
-              <td colspan="10" class="empty-cell text-danger">{{ state.loadError }}</td>
+              <td :colspan="isBatchMode ? 10 : 9" class="empty-cell text-danger">{{ state.loadError }}</td>
             </tr>
             <tr v-else-if="state.loading && state.items.length === 0">
-              <td colspan="10" class="empty-cell">正在加载学生数据...</td>
+              <td :colspan="isBatchMode ? 10 : 9" class="empty-cell">正在加载学生数据...</td>
             </tr>
             <tr v-else-if="state.items.length === 0">
-              <td colspan="10" class="empty-cell">{{ emptyMessage }}</td>
+              <td :colspan="isBatchMode ? 10 : 9" class="empty-cell">{{ emptyMessage }}</td>
             </tr>
             <template v-else>
               <tr v-for="student in state.items" :key="student.id">
-                <td class="text-center">
+                <td v-if="isBatchMode" class="text-center">
                   <input
                     class="form-check-input student-row-check"
                     type="checkbox"
@@ -435,7 +475,7 @@ onBeforeUnmount(() => {
                 </td>
                 <td>{{ display(student.id) }}</td>
                 <td>{{ display(student.student_no) }}</td>
-                <td class="fw-medium">{{ display(student.name) }}</td>
+                <td>{{ display(student.name) }}</td>
                 <td>{{ display(student.math) }}</td>
                 <td>{{ display(student.english) }}</td>
                 <td>{{ display(student.chinese) }}</td>
@@ -443,8 +483,8 @@ onBeforeUnmount(() => {
                 <td>{{ formatDate(student.created_at) }}</td>
                 <td>
                   <div class="action-buttons">
-                    <button type="button" class="btn btn-sm btn-outline-primary" @click="openEditModal(Number(student.id))">编辑</button>
-                    <button type="button" class="btn btn-sm btn-outline-danger" @click="deleteStudent(Number(student.id))">删除</button>
+                    <button type="button" class="btn btn-sm action-link action-edit" @click="openEditModal(Number(student.id))">编辑</button>
+                    <button type="button" class="btn btn-sm action-link action-delete" @click="deleteStudent(Number(student.id))">删除</button>
                   </div>
                 </td>
               </tr>
@@ -489,36 +529,36 @@ onBeforeUnmount(() => {
 
   <div ref="modalElement" class="modal fade" id="studentModal" tabindex="-1" aria-labelledby="studentModalTitle" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-lg">
-      <form ref="formElement" class="modal-content" id="studentForm" novalidate @submit.prevent="submitStudentForm" @input="clearCustomValidity">
+      <form ref="formElement" class="modal-content" id="studentForm" novalidate @submit.prevent="submitStudentForm" @input="validateInput">
         <div class="modal-header">
-          <h2 class="modal-title fs-5" id="studentModalTitle">{{ modalTitle }}</h2>
+          <h2 class="modal-title" id="studentModalTitle">{{ modalTitle }}</h2>
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
         </div>
         <div class="modal-body">
           <div class="row g-3">
             <div class="col-md-6">
               <label for="studentNo" class="form-label">学号 <span class="text-danger">*</span></label>
-              <input ref="studentNoInput" v-model="form.student_no" type="text" class="form-control" id="studentNo" name="student_no" maxlength="20" required>
+              <input ref="studentNoInput" v-model="form.student_no" type="text" class="form-control" id="studentNo" name="student_no" placeholder="请输入学号" maxlength="20" required>
               <div class="invalid-feedback">请输入学号</div>
             </div>
             <div class="col-md-6">
               <label for="studentName" class="form-label">姓名 <span class="text-danger">*</span></label>
-              <input ref="studentNameInput" v-model="form.name" type="text" class="form-control" id="studentName" name="name" maxlength="50" required>
+              <input ref="studentNameInput" v-model="form.name" type="text" class="form-control" id="studentName" name="name" placeholder="请输入姓名" maxlength="50" required>
               <div class="invalid-feedback">请输入姓名</div>
             </div>
             <div class="col-md-4">
               <label for="mathScore" class="form-label">数学成绩 <span class="text-danger">*</span></label>
-              <input ref="mathInput" v-model="form.math" type="number" class="form-control" id="mathScore" name="math" min="0" max="100" step="0.01" required>
+              <input ref="mathInput" v-model="form.math" type="number" class="form-control" id="mathScore" name="math" placeholder="请输入数学成绩" min="0" max="100" step="0.01" required>
               <div class="invalid-feedback">请输入 0 至 100 之间的成绩</div>
             </div>
             <div class="col-md-4">
               <label for="englishScore" class="form-label">英语成绩 <span class="text-danger">*</span></label>
-              <input ref="englishInput" v-model="form.english" type="number" class="form-control" id="englishScore" name="english" min="0" max="100" step="0.01" required>
+              <input ref="englishInput" v-model="form.english" type="number" class="form-control" id="englishScore" name="english" placeholder="请输入英语成绩" min="0" max="100" step="0.01" required>
               <div class="invalid-feedback">请输入 0 至 100 之间的成绩</div>
             </div>
             <div class="col-md-4">
               <label for="chineseScore" class="form-label">语文成绩 <span class="text-danger">*</span></label>
-              <input ref="chineseInput" v-model="form.chinese" type="number" class="form-control" id="chineseScore" name="chinese" min="0" max="100" step="0.01" required>
+              <input ref="chineseInput" v-model="form.chinese" type="number" class="form-control" id="chineseScore" name="chinese" placeholder="请输入语文成绩" min="0" max="100" step="0.01" required>
               <div class="invalid-feedback">请输入 0 至 100 之间的成绩</div>
             </div>
           </div>
@@ -534,3 +574,306 @@ onBeforeUnmount(() => {
     </div>
   </div>
 </template>
+
+<style scoped>
+.data-page {
+    display: flex;
+    overflow: hidden;
+    flex-direction: column;
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    margin: 0;
+    padding: 0 !important;
+    background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
+    letter-spacing: 0.5px;
+}
+
+.data-header {
+    flex-shrink: 0;
+    margin: 0 0 24px;
+    padding: 20px 48px 0;
+    border-bottom: 0;
+    background: transparent;
+}
+
+.data-header :deep(.page-title) {
+    margin: 0;
+    padding-left: 12px;
+    border-left: 4px solid #3b82f6;
+    color: #334155;
+    font-size: 1.35rem;
+    font-weight: 600;
+    line-height: 1.4;
+    letter-spacing: 0.01em;
+}
+
+.data-card {
+    display: flex;
+    overflow: hidden;
+    flex: 1 1 auto;
+    flex-direction: column;
+    width: auto;
+    height: auto;
+    min-height: 0;
+    margin: 0 24px 24px;
+    padding: 24px 24px 0;
+    border: 0;
+    border-radius: 16px;
+    background: #ffffff;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.03);
+}
+
+.data-toolbar {
+    flex-shrink: 0;
+    margin: 0 0 20px !important;
+    padding: 0;
+    border-bottom: 0;
+    background: #ffffff;
+}
+
+.data-card .table-responsive {
+    flex: 1 1 0%;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    overflow-x: auto;
+    overflow-y: auto;
+    border: 0;
+    border-radius: 0;
+}
+
+.data-card :deep(.btn) {
+    border-radius: 50px;
+}
+
+.primary-action.btn-primary {
+    border-color: #2563eb;
+    background: #2563eb;
+    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.2);
+}
+
+.primary-action.btn-primary:hover {
+    border-color: #1d4ed2;
+    background: #1d4ed2;
+}
+
+.data-card :deep(.form-control),
+.data-card :deep(.form-select) {
+    border-radius: 12px;
+}
+
+.data-card .btn-light {
+    border-color: transparent;
+    box-shadow: none;
+}
+
+.data-card .btn-light.text-secondary {
+    color: #475569 !important;
+    background: #f1f5f9;
+}
+
+.data-card .btn-light.text-secondary:hover {
+    color: #1e293b !important;
+    background: #e2e8f0;
+}
+
+.data-card .btn-light.text-danger {
+    color: #b91c1c !important;
+    background: #f1f5f9;
+}
+
+.data-card .btn-light.text-danger:hover:not(:disabled) {
+    color: #991b1b !important;
+    background: #fef2f2;
+}
+
+.data-card .btn-light.text-danger:disabled {
+    color: #cbd5e1 !important;
+    background: #f8fafc;
+}
+
+.batch-delete-button {
+    color: #475569;
+    background: #f1f5f9;
+}
+
+.batch-delete-button:hover:not(:disabled) {
+    color: #b91c1c;
+    background: #fef2f2;
+}
+
+.batch-delete-button:disabled {
+    color: #94a3b8;
+    background: #f1f5f9;
+}
+
+.data-table {
+    width: 100%;
+    height: auto;
+    margin: 0;
+    border: 0;
+}
+
+.student-table:not(.batch-mode) th:not(:last-child),
+.student-table:not(.batch-mode) td:not(:last-child):not(.empty-cell) {
+    text-align: left;
+}
+
+.data-table th:first-child,
+.data-table td:first-child {
+    padding-left: 24px;
+}
+
+.data-table th:last-child,
+.data-table td:last-child {
+    width: 110px;
+    min-width: 100px;
+    padding-right: 24px;
+    text-align: right;
+}
+
+.data-table thead {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    background: #f8fafc;
+}
+
+.data-table thead th {
+    padding: 0.85rem 1rem;
+    border-bottom: 1px solid #f1f5f9;
+    color: #1e293b;
+    background: #f8fafc;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.data-table .sort-button {
+    color: #1e293b;
+    font-weight: 600;
+}
+
+.data-table tbody td {
+    padding: 14px 16px;
+    border-bottom: 1px solid #f1f5f9;
+    color: #64748b;
+    font-size: 13px;
+    font-weight: 400;
+}
+
+.data-table tbody tr:hover > * {
+    background: #f8fbff;
+}
+
+.data-table tbody tr:last-child td {
+    border-bottom: 0;
+}
+
+.table-footer {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    height: 40px;
+    margin: auto 0 0;
+    padding: 0 24px;
+    border-top: 1px solid #e2e8f0;
+    background: #ffffff;
+}
+
+.table-footer-right {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.table-footer .pagination {
+    margin: 0;
+}
+
+.data-card .page-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 32px;
+    border-radius: 50px;
+}
+
+.table-footer .page-size-select {
+    height: 32px;
+    min-height: 32px;
+    padding-top: 0;
+    padding-bottom: 0;
+}
+
+.action-buttons {
+    display: inline-flex;
+    justify-content: flex-end;
+    width: 100%;
+    gap: 0.75rem;
+}
+
+.action-buttons .action-link {
+    padding: 0.25rem 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    text-decoration: none;
+}
+
+.action-buttons .action-edit {
+    color: #3b82f6;
+}
+
+.action-buttons .action-delete {
+    color: #ef4444;
+}
+
+.action-buttons .action-edit:hover {
+    color: #2563eb;
+}
+
+.action-buttons .action-delete:hover {
+    color: #dc2626;
+}
+
+.action-buttons .action-link:hover {
+    background: transparent;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+@media (max-width: 767.98px) {
+    .table-footer {
+        flex-wrap: nowrap;
+        flex-direction: row;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .table-footer-right {
+        flex-wrap: nowrap;
+        justify-content: flex-end;
+        width: auto;
+        margin-left: auto;
+    }
+}
+
+@media (max-width: 991.98px) {
+    .data-header {
+        padding: 72px 40px 0;
+    }
+
+    .data-card {
+        margin: 0 16px 16px;
+        padding: 24px 24px 0;
+    }
+}
+</style>

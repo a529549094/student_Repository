@@ -19,6 +19,9 @@ instance.interceptors.request.use((config) => {
 
 instance.interceptors.response.use((response) => {
   hideLoading()
+  if (response.config.responseType === 'blob') {
+    return response
+  }
   const body = response.data
   if (body && body.code === 200) {
     return body.data
@@ -29,9 +32,16 @@ instance.interceptors.response.use((response) => {
   businessError.response = response
   toast(message, 'danger')
   return Promise.reject(businessError)
-}, (error) => {
+}, async (error) => {
   hideLoading()
-  const body = error.response?.data
+  let body = error.response?.data
+  if (typeof Blob !== 'undefined' && body instanceof Blob) {
+    try {
+      body = JSON.parse(await body.text())
+    } catch {
+      body = null
+    }
+  }
   const message = body?.message || (error.response
     ? `请求失败（HTTP ${error.response.status}）`
     : '网络连接失败，请检查后端服务或网络状态')
